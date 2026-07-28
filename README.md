@@ -1,9 +1,5 @@
 # Magewire FPC
 
-[![Latest Stable Version](http://poser.pugx.org/magewirephp/magewire-fpc/v)](https://packagist.org/packages/magewirephp/magewire-fpc)
-[![Total Downloads](http://poser.pugx.org/magewirephp/magewire-fpc/downloads)](https://packagist.org/packages/magewirephp/magewire-fpc)
-[![License](http://poser.pugx.org/magewirephp/magewire-fpc/license)](https://packagist.org/packages/magewirephp/magewire-fpc)
-
 Full page cache compatibility for [Magewire V3](https://github.com/magewirephp/magewire).
 
 ## Requirements
