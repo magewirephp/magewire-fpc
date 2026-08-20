@@ -1,0 +1,305 @@
+<?php
+
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Element\Template;
+use Magewirephp\Magewire\ViewModel\Magewire as MagewireViewModel;
+
+/** @var Escaper $escaper */
+/** @var Template $block */
+/** @var MagewireViewModel $magewireViewModel */
+
+$magewireViewModel = $block->getData('view_model');
+$magewireFragment = $magewireViewModel->utils()->fragment();
+?>
+<script src="<?= $escaper->escapeUrl($block->getViewFileUrl('Magewirephp_MagewireFpc::js/cache-store.js')) ?>"></script>
+<?php $script = $magewireFragment->make()->script()->start() ?>
+<script>
+    document.addEventListener('magewire:init', () => {
+        'use strict';
+
+        const store = window.__magewire_fpc_store;
+
+        if (! store) {
+            return;
+        }
+
+        const CACHE_VERSION = 1;
+        const LOOKUP_TIMEOUT_MS = 750;
+        const SESSION_MARKER_KEY = 'magewire_fpc_session';
+        const cacheRoots = new Map();
+
+        const cookie = name => {
+            const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+            return match ? decodeURIComponent(match[1]) : '';
+        };
+
+        const privateContentIdentity = () => cookie('private_content_version') || 'public';
+        const pageIdentity = () => `${location.pathname}${location.search}`;
+
+        const dispatch = (component, type, detail = {}) => {
+            component.el.dispatchEvent(new CustomEvent(`magewire:fpc:${type}`, {
+                bubbles: true,
+                detail
+            }));
+        };
+
+        const configurationFor = component => {
+            const configuration = component.snapshot.memo.magewireFpc;
+
+            if (! configuration
+                || configuration.v !== CACHE_VERSION
+                || typeof configuration.key !== 'string'
+                || configuration.key.length === 0
+                || typeof configuration.store !== 'string'
+                || configuration.store.length === 0
+                || typeof configuration.deployment !== 'string'
+                || configuration.deployment.length === 0
+                || ! Number.isFinite(Number(configuration.ttl))
+            ) {
+                return null;
+            }
+
+            return {
+                key: configuration.key,
+                store: configuration.store,
+                deployment: configuration.deployment,
+                ttl: Math.max(1, Number(configuration.ttl))
+            };
+        };
+
+        const cacheKeyFor = configuration => [
+            configuration.store,
+            pageIdentity(),
+            configuration.key
+        ].map(value => encodeURIComponent(String(value))).join(':');
+
+        const withTimeout = (promise, timeout) => new Promise((resolve, reject) => {
+            const timer = setTimeout(
+                () => reject(new Error('Magewire FPC cache lookup timed out.')),
+                timeout
+            );
+
+            promise.then(
+                value => {
+                    clearTimeout(timer);
+                    resolve(value);
+                },
+                error => {
+                    clearTimeout(timer);
+                    reject(error);
+                }
+            );
+        });
+
+        const cacheRootFor = component => {
+            if (cacheRoots.has(component.id)) {
+                return cacheRoots.get(component.id);
+            }
+
+            let element = component.el.parentElement;
+
+            while (element) {
+                const id = typeof element.getAttribute === 'function'
+                    ? element.getAttribute('wire:id')
+                    : null;
+
+                if (id && cacheRoots.has(id)) {
+                    return cacheRoots.get(id);
+                }
+
+                element = element.parentElement;
+            }
+
+            return null;
+        };
+
+        const parseEntry = (entry, component, configuration, cacheKey) => {
+            if (! entry
+                || entry.v !== CACHE_VERSION
+                || entry.key !== cacheKey
+                || entry.componentId !== component.id
+                || entry.componentName !== component.name
+                || entry.privateContentVersion !== privateContentIdentity()
+                || typeof entry.html !== 'string'
+                || typeof entry.snapshot !== 'string'
+                || ! Number.isFinite(entry.updatedAt)
+                || Date.now() - entry.updatedAt < 0
+                || Date.now() - entry.updatedAt > configuration.ttl * 1000
+            ) {
+                return null;
+            }
+
+            try {
+                const snapshot = JSON.parse(entry.snapshot);
+                const memo = snapshot.memo || {};
+                const cachedConfiguration = memo.magewireFpc || {};
+                const template = document.createElement('template');
+
+                template.innerHTML = entry.html.trim();
+
+                if (! template.content.firstElementChild
+                    || template.content.firstElementChild.getAttribute('wire:id') !== component.id
+                    || memo.id !== component.id
+                    || memo.name !== component.name
+                    || memo.lazyLoaded !== true
+                    || cachedConfiguration.v !== CACHE_VERSION
+                    || cachedConfiguration.key !== configuration.key
+                    || cachedConfiguration.store !== configuration.store
+                    || cachedConfiguration.deployment !== configuration.deployment
+                    || Number(cachedConfiguration.ttl) !== configuration.ttl
+                ) {
+                    return null;
+                }
+
+                return snapshot;
+            } catch (error) {
+                return null;
+            }
+        };
+
+        const synchronizeSession = async () => {
+            const markerPresent = cookie('mage-cache-sessid') !== '';
+
+            try {
+                const previous = localStorage.getItem(SESSION_MARKER_KEY);
+
+                // Magento removes this boolean cookie when private content is
+                // invalidated. It is not itself a session identifier.
+                if (previous !== null && ! markerPresent) {
+                    await store.clear();
+                }
+
+                if (markerPresent) {
+                    localStorage.setItem(SESSION_MARKER_KEY, 'ready');
+                } else {
+                    localStorage.removeItem(SESSION_MARKER_KEY);
+                }
+            } catch (error) {
+                // Entry validation still compares private_content_version, so
+                // known Magento context changes remain isolated.
+            }
+        };
+
+        const sessionReady = synchronizeSession();
+
+        const loadFromServer = component => {
+            component.snapshot.memo.lazyLoaded = false;
+            dispatch(component, 'miss');
+
+            return component.$wire.__lazyLoad().catch(error => {
+                dispatch(component, 'error', { error });
+            });
+        };
+
+        Magewire.hook('component.init', ({ component, cleanup }) => {
+            const configuration = configurationFor(component);
+
+            if (! configuration) {
+                return;
+            }
+
+            cacheRoots.set(component.id, component);
+            cleanup(() => {
+                if (cacheRoots.get(component.id) === component) {
+                    cacheRoots.delete(component.id);
+                }
+            });
+
+            if (component.snapshot.memo.lazyLoaded !== false) {
+                return;
+            }
+
+            let active = true;
+
+            // This hook is rendered before Magewire's lazy-loading hook. The
+            // temporary in-memory value suppresses its automatic request while
+            // snapshotEncoded retains the signed lazy placeholder sent by PHP.
+            component.snapshot.memo.lazyLoaded = true;
+
+            const cacheKey = cacheKeyFor(configuration);
+
+            withTimeout(
+                sessionReady.then(() => store.get(cacheKey)),
+                LOOKUP_TIMEOUT_MS
+            )
+                .then(entry => ({ cacheKey, entry }))
+                .then(({ cacheKey, entry }) => {
+                    if (! active || ! component.el.isConnected) {
+                        return;
+                    }
+
+                    const snapshot = parseEntry(entry, component, configuration, cacheKey);
+
+                    if (! snapshot) {
+                        store.delete(cacheKey).catch(() => {});
+
+                        return loadFromServer(component);
+                    }
+
+                    component.replayUpdate(snapshot, entry.html);
+                    dispatch(component, 'hit', { key: cacheKey });
+                })
+                .catch(() => {
+                    if (active && component.el.isConnected) {
+                        loadFromServer(component);
+                    }
+                });
+
+            cleanup(() => {
+                active = false;
+            });
+        });
+
+        Magewire.hook('commit', ({ component, succeed }) => {
+            const cacheRoot = cacheRootFor(component);
+
+            if (! cacheRoot) {
+                return;
+            }
+
+            succeed(() => {
+                // Magewire schedules its DOM morph through microtasks. A zero
+                // timeout records the post-morph DOM and the new snapshot.
+                setTimeout(() => {
+                    const configuration = configurationFor(cacheRoot);
+
+                    if (! configuration
+                        || cacheRoot.snapshot.memo.lazyLoaded !== true
+                        || ! cacheRoot.el.isConnected
+                    ) {
+                        return;
+                    }
+
+                    if (component.el.isConnected
+                        && typeof component.inscribeSnapshotAndEffectsOnElement === 'function'
+                    ) {
+                        // Descendant snapshots live in their own root attributes.
+                        // Inscribe the committing child before caching the root DOM.
+                        component.inscribeSnapshotAndEffectsOnElement();
+                    }
+
+                    const cacheKey = cacheKeyFor(configuration);
+
+                    store.put(cacheKey, {
+                        v: CACHE_VERSION,
+                        key: cacheKey,
+                        componentId: cacheRoot.id,
+                        componentName: cacheRoot.name,
+                        privateContentVersion: privateContentIdentity(),
+                        html: cacheRoot.el.outerHTML,
+                        snapshot: cacheRoot.snapshotEncoded,
+                        updatedAt: Date.now()
+                    }).then(() => dispatch(cacheRoot, 'update', { key: cacheKey }));
+                }, 0);
+            });
+        });
+
+        window.MagewireFpc = Object.freeze({
+            clear: () => store.clear(),
+            driver: () => store.driver
+        });
+    }, { once: true });
+</script>
+<?php $script->end() ?>
