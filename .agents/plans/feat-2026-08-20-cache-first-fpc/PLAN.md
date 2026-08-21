@@ -1,12 +1,12 @@
 # TL;DR
 
-Implement Magewire V3 full-page-cache compatibility as a cache-first hybrid.
+Magewire V3 full-page-cache compatibility is implemented as a cache-first hybrid.
 A valid browser cache entry restores component HTML and its signed snapshot
 without a Magewire request; a cold or invalid entry falls back to Magewire 3.4
 lazy loading and stores the successful result.
 
-The first implementation slice must prove the browser state machine and request
-counts without duplicating Magewire's server update or morph lifecycle.
+The implementation, README, tests, and Magento FPC integration proof are
+available for review in draft pull request #1.
 
 # Context
 
@@ -14,6 +14,7 @@ counts without duplicating Magewire's server update or morph lifecycle.
 - Initial type: Feature
 - Current type: Feature
 - Branch: `feat/cache-first-fpc`
+- Draft PR: [#1](https://github.com/magewirephp/magewire-fpc/pull/1)
 - Source proposal: [magewirephp/magewire#210](https://github.com/magewirephp/magewire/pull/210)
 - Repository: [magewirephp/magewire-fpc](https://github.com/magewirephp/magewire-fpc)
 
@@ -57,7 +58,7 @@ the safe cold-cache fallback.
   zero-request behavior
 - [x] Run formatting and focused tests
 - [x] Review the diff for duplication and security boundaries
-- [ ] Prepare the pull request
+- [x] Prepare the pull request
 
 # Decisions
 
@@ -104,3 +105,5 @@ after-render lifecycle runs. No Magewire core change is required.
 - 2026-08-20: Proved a local Magento FPC `MISS` to `HIT` cycle with byte-identical
   signed lazy-placeholder responses, then restored the temporary module bridge,
   generated static asset, Magento config, environment, and disabled FPC state.
+- 2026-08-20: Committed and pushed the implementation with its README, then
+  opened draft pull request #1 for review.
