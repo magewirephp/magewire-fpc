@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="Magewirephp\Magewire\Features">
+        <arguments>
+            <argument name="items" xsi:type="array">
+                <item name="magewire_fpc" xsi:type="array">
+                    <item name="type" xsi:type="string">Magewirephp\MagewireFpc\Features\SupportMagewireFpc\SupportMagewireFpc</item>
+                    <item name="sort_order" xsi:type="number">1240</item>
+                </item>
+            </argument>
+        </arguments>
+    </type>
+</config>

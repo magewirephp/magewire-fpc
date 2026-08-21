@@ -13,7 +13,8 @@
     "require": {
         "php": ">=8.2",
         "magento/framework": "*",
-        "magewirephp/magewire": "^3.0"
+        "magento/module-store": "*",
+        "magewirephp/magewire": "^3.4"
     },
     "support": {
         "issues": "https://github.com/magewirephp/magewire-fpc/discussions",

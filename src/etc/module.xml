@@ -3,6 +3,7 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
     <module name="Magewirephp_MagewireFpc">
         <sequence>
+            <module name="Magento_Store"/>
             <module name="Magewirephp_Magewire"/>
         </sequence>
     </module>

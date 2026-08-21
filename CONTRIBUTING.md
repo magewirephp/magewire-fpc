@@ -19,6 +19,7 @@ By participating, you agree to the
 
 - PHP 8.2 or newer
 - Composer 2
+- Node.js 18 or newer for the dependency-free browser cache tests
 - A working Magento 2 installation with Magewire 3
 
 ## Getting Started
@@ -43,6 +44,12 @@ Install the checkout in a Magento project through a Composer path repository:
     "magewirephp/magewire-fpc": "*"
   }
 }
+```
+
+Run the focused browser cache tests with:
+
+```shell
+npm test
 ```
 
 ## Commit Messages
